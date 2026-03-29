@@ -1,0 +1,5 @@
+{
+  "name": "DomCar SSA",
+  "description": "Agendamento de lavagem automotiva a domicílio em Salvador/BA",
+  "requestFramePermissions": ["geolocation"]
+}

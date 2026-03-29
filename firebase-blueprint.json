@@ -1,0 +1,82 @@
+{
+  "entities": {
+    "Booking": {
+      "title": "Booking",
+      "description": "Agendamento de lavagem automotiva",
+      "type": "object",
+      "properties": {
+        "customer_name": { "type": "string", "description": "Nome do cliente" },
+        "customer_email": { "type": "string", "description": "Email do cliente" },
+        "customer_phone": { "type": "string", "description": "Telefone do cliente" },
+        "cep": { "type": "string", "description": "CEP do local" },
+        "address": { "type": "string", "description": "Endereço completo" },
+        "latitude": { "type": "number", "description": "Latitude GPS" },
+        "longitude": { "type": "number", "description": "Longitude GPS" },
+        "service_date": { "type": "string", "format": "date", "description": "Data do serviço" },
+        "service_time": { "type": "string", "description": "Horário do serviço" },
+        "animal_transport": { "type": "string", "enum": ["no", "frequent", "occasional"], "description": "Frequência de transporte de animais" },
+        "intensive_use": { "type": "array", "items": { "type": "string" }, "description": "Itens de uso intenso" },
+        "vehicle_type": { "type": "string", "description": "Tipo de veículo" },
+        "status": { "type": "string", "enum": ["PENDENTE", "AGUARDANDO_AVALIACAO", "EM_AVALIACAO", "APROVADO", "EM_EXECUCAO", "FINALIZADO", "CANCELADO"], "description": "Status do agendamento" },
+        "operational_status": { "type": "string", "enum": ["AGENDADO", "FEITO", "CANCELADO", "REAGENDADO"], "description": "Status operacional" },
+        "service_type": { "type": "string", "description": "Tipo de serviço definido pelo admin" },
+        "final_value": { "type": "number", "description": "Valor final definido pelo admin" },
+        "admin_notes": { "type": "string", "description": "Notas administrativas" },
+        "uid": { "type": "string", "description": "ID do usuário que criou" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Data de criação" }
+      },
+      "required": ["customer_name", "cep", "address", "service_date", "service_time", "status", "vehicle_type"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Configurações globais do app",
+      "type": "object",
+      "properties": {
+        "whatsapp_number": { "type": "string", "description": "Número do WhatsApp" },
+        "start_time": { "type": "string", "description": "Horário de início" },
+        "end_time": { "type": "string", "description": "Horário de término" },
+        "interval_minutes": { "type": "number", "description": "Intervalo em minutos" }
+      }
+    },
+    "ScheduleBlock": {
+      "title": "ScheduleBlock",
+      "description": "Bloqueios de horário na agenda",
+      "type": "object",
+      "properties": {
+        "block_date": { "type": "string", "format": "date", "description": "Data do bloqueio" },
+        "block_time": { "type": "string", "description": "Horário do bloqueio (vazio = dia inteiro)" },
+        "reason": { "type": "string", "description": "Motivo do bloqueio" },
+        "is_full_day": { "type": "boolean", "description": "Se é bloqueio de dia inteiro" }
+      },
+      "required": ["block_date"]
+    },
+    "AgendaPause": {
+      "title": "AgendaPause",
+      "description": "Pausa global da agenda",
+      "type": "object",
+      "properties": {
+        "is_paused": { "type": "boolean", "description": "Se a agenda está pausada" },
+        "pause_message": { "type": "string", "description": "Mensagem de pausa" },
+        "pause_until": { "type": "string", "format": "date-time", "description": "Pausada até" }
+      }
+    },
+    "User": {
+      "title": "User",
+      "description": "Perfil do usuário",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "user"] }
+      }
+    }
+  },
+  "firestore": {
+    "/bookings/{bookingId}": { "schema": "Booking", "description": "Coleção de agendamentos" },
+    "/appSettings/global": { "schema": "AppSettings", "description": "Configurações globais" },
+    "/scheduleBlocks/{blockId}": { "schema": "ScheduleBlock", "description": "Bloqueios de agenda" },
+    "/agendaPause/status": { "schema": "AgendaPause", "description": "Status de pausa da agenda" },
+    "/users/{userId}": { "schema": "User", "description": "Dados dos usuários" }
+  }
+}

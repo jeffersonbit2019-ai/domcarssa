@@ -1,0 +1,83 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    // Collection: bookings
+    // Fields: customer_name, customer_email, customer_phone, cep, address, latitude, longitude, service_date, service_time, animal_transport, intensive_use, status, operational_status, service_type, final_value, admin_notes, vehicle_type, uid, createdAt
+    //
+    // Collection: appSettings
+    // Fields: whatsapp_number, start_time, end_time, interval_minutes
+    //
+    // Collection: scheduleBlocks
+    // Fields: block_date, block_time, reason, is_full_day
+    //
+    // Collection: agendaPause
+    // Fields: is_paused, pause_message, pause_until
+    //
+    // Collection: users
+    // Fields: uid, email, displayName, role
+    // ===============================================================
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (request.auth.token.email == "jeffersonbit2019@gmail.com" ||
+         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'));
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isBookingOwner(bookingData) {
+      return isAuthenticated() && (request.auth.uid == bookingData.uid || request.auth.token.email == bookingData.customer_email);
+    }
+
+    // Domain Validators
+    function isValidBooking(data) {
+      return data.customer_name is string && data.customer_name.size() > 0 && data.customer_name.size() < 100 &&
+             data.cep is string && data.cep.size() >= 8 &&
+             data.address is string && data.address.size() > 0 &&
+             data.service_date is string &&
+             data.service_time is string &&
+             data.vehicle_type is string &&
+             data.status in ["PENDENTE", "AGUARDANDO_AVALIACAO", "EM_AVALIACAO", "APROVADO", "EM_EXECUCAO", "FINALIZADO", "CANCELADO", "REAGENDADO", "DESISTENCIA", "ARQUIVADO"];
+    }
+
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (isOwner(userId) || isAdmin());
+      allow create: if isAuthenticated() && isOwner(userId) && 
+        (request.resource.data.role == 'user' || (request.resource.data.role == 'admin' && request.auth.token.email == "jeffersonbit2019@gmail.com"));
+      allow update: if isAuthenticated() && (isAdmin() || (isOwner(userId) && request.resource.data.role == resource.data.role));
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isAdmin() || (isAuthenticated() && (resource.data.uid == request.auth.uid || resource.data.customer_email == request.auth.token.email));
+      allow list: if isAdmin() || (isAuthenticated() && (resource.data.uid == request.auth.uid || resource.data.customer_email == request.auth.token.email));
+      allow create: if isValidBooking(request.resource.data);
+      allow update, delete: if isAdmin();
+    }
+
+    match /appSettings/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /scheduleBlocks/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /agendaPause/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

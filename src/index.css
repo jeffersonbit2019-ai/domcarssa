@@ -1,0 +1,44 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap');
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", sans-serif;
+}
+
+@layer base {
+  html {
+    overflow-y: scroll;
+    pointer-events: auto !important;
+  }
+  body {
+    @apply bg-slate-50 text-slate-900;
+    /* Force pointer events to be auto by default to fix Radix/shadcn lockouts */
+    pointer-events: auto !important;
+    overflow: auto !important;
+  }
+
+  /* Aggressive fix for ghost overlays */
+  [data-radix-portal]:empty,
+  [role="dialog"]:empty,
+  .backdrop-blur-sm:empty {
+    display: none !important;
+    pointer-events: none !important;
+  }
+
+  /* Prevent Radix/Shadcn from locking the UI if something crashes */
+  body[data-radix-scroll-lock], 
+  body[style*="pointer-events: none"] {
+    pointer-events: auto !important;
+    overflow: auto !important;
+  }
+
+  /* Ensure no invisible overlays block clicks */
+  [data-radix-portal] {
+    pointer-events: auto !important;
+  }
+  input, select, textarea {
+    @apply text-slate-900;
+  }
+}
