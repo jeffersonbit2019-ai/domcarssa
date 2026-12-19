@@ -1,1 +1,19 @@
-{"pausado":false,"mensagemPausa":"Agenda temporariamente fechada. Fale com a DomCarSSA no WhatsApp (71) 98357-0040.","diasFechados":[],"horariosPorDia":{},"horariosPadrao":["08:00","09:00","10:00","11:00","13:00","14:00","15:00","16:00","17:00"],"telefonesBloqueados":[]}
+{
+  "pausado": false,
+  "mensagemPausa": "Agenda temporariamente fechada. Fale com a DomCarSSA no WhatsApp (71) 98357-0040.",
+  "diasFechados": [],
+  "horariosPorDia": {},
+  "horariosPadrao": [
+    "08:00",
+    "09:00",
+    "10:00",
+    "11:00",
+    "13:00",
+    "14:00",
+    "15:00",
+    "16:00",
+    "17:00"
+  ],
+  "telefonesBloqueados": [],
+  "donoPinHash": "pbkdf2-sha256$310000$afaba9f4381d81d1e99fb139de096253$6cb1beb65a10cce9eee82d4f77fd5e1afb58cb42fe76a58d2444eef5f7479295"
+}
