@@ -599,14 +599,26 @@ footer a{font-weight:800}
     <div class="owner-body">
       <p class="owner-msg" id="ownerMsg" role="alert"></p>
 
-      <!-- Primeiro acesso: criar PIN -->
+      <!-- Conferindo no site se o PIN já existe -->
+      <div id="ownerStatus" hidden>
+        <div class="owner-card">
+          <h3 id="ownerStatusTitle">Abrindo área do dono…</h3>
+          <p class="hint2" id="ownerStatusText">Confirmando no site se o PIN já está cadastrado.</p>
+          <button type="button" class="btn-owner" id="ownerRetryBtn" hidden>Tentar de novo</button>
+        </div>
+      </div>
+
+      <!-- Primeiro cadastro: criar PIN somente com a chave + publicar -->
       <div id="pinSetup" hidden>
         <div class="owner-card">
-          <h3>Crie seu PIN de dono</h3>
-          <p class="hint2">Este é o primeiro acesso neste aparelho. Crie um PIN de 4 a 8 números. Só quem sabe o PIN entra no painel. Guarde bem: ele fica só neste aparelho e não pode ser recuperado pelo site.</p>
-          <div class="owner-field"><label for="pinNew">Novo PIN</label><input id="pinNew" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" placeholder="••••"></div>
+          <h3>Cadastre seu PIN de dono</h3>
+          <p class="hint2">O PIN ainda <b>não está cadastrado no site</b>. Para cadastrar, crie o PIN, cole sua <b>chave de publicação</b> e publique — tudo de uma vez. Depois disso, em <b>qualquer aparelho</b>, a Área do dono pede só o PIN: nunca pede para criar de novo. Sem chave válida, o PIN não é criado e ninguém entra.</p>
+          <p class="hint2">Se você já tinha criado um PIN antes neste aparelho, ele não valeu para o site. Cadastre aqui (pode ser o mesmo número), junto da chave.</p>
+          <div class="owner-field"><label for="pinNew">Novo PIN (4 a 8 números)</label><input id="pinNew" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" placeholder="••••"></div>
           <div class="owner-field"><label for="pinNew2">Repita o PIN</label><input id="pinNew2" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" placeholder="••••"></div>
-          <button type="button" class="btn-owner" id="pinCreateBtn">Criar PIN e entrar</button>
+          <div class="owner-field"><label for="pinSetupKey">Chave de publicação</label><input id="pinSetupKey" type="password" autocomplete="off" placeholder="Cole a chave aqui"></div>
+          <button type="button" class="btn-owner" id="pinCreateBtn">Criar PIN, publicar e entrar</button>
+          <p class="owner-foot-note" style="margin-top:12px">O PIN não fica escrito no site — só um código protegido dele. A chave fica salva só neste aparelho, para você publicar as próximas alterações.</p>
         </div>
       </div>
 
@@ -614,7 +626,7 @@ footer a{font-weight:800}
       <div id="pinLogin" hidden>
         <div class="owner-card">
           <h3>Acesso do dono</h3>
-          <p class="hint2">Digite seu PIN para abrir as configurações. Nenhuma configuração aparece sem o PIN.</p>
+          <p class="hint2">Seu PIN já está cadastrado no site. Aqui é só entrar com ele — não precisa criar outro, em nenhum aparelho. Nenhuma configuração aparece sem o PIN.</p>
           <div class="owner-field"><label for="pinInput">PIN</label><input id="pinInput" class="pin-input" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" placeholder="••••"></div>
           <button type="button" class="btn-owner" id="pinLoginBtn">Entrar</button>
           <p class="owner-foot-note" id="pinWaitNote" style="margin-top:12px"></p>
@@ -716,9 +728,10 @@ footer a{font-weight:800}
 
         <div class="owner-card">
           <h3>Segurança</h3>
-          <p class="hint2">Troque o PIN quando quiser. A sessão fecha sozinha depois de 10 minutos sem uso.</p>
+          <p class="hint2">A troca do PIN só vale depois de publicar no site — é assim que ela passa a valer em todos os aparelhos. Para publicar, use a chave salva ou cole a chave no card “Publicar alterações” acima. A sessão fecha sozinha depois de 10 minutos sem uso.</p>
           <div class="owner-field"><label for="pinChange">Novo PIN (4 a 8 números)</label><input id="pinChange" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" placeholder="••••"></div>
-          <button type="button" class="mini-btn" id="pinChangeBtn">Trocar PIN</button>
+          <div class="owner-field"><label for="pinChange2">Repita o novo PIN</label><input id="pinChange2" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" placeholder="••••"></div>
+          <button type="button" class="mini-btn" id="pinChangeBtn">Trocar PIN e publicar</button>
         </div>
       </div>
     </div>
@@ -742,7 +755,8 @@ footer a{font-weight:800}
     diasFechados:[],
     horariosPorDia:{},
     horariosPadrao:["08:00","10:00","13:00","15:00","17:00"],
-    telefonesBloqueados:[]
+    telefonesBloqueados:[],
+    donoPinHash:null
   };
   function clone(o){ return JSON.parse(JSON.stringify(o)); }
   function normalizarConfig(c){
@@ -768,11 +782,16 @@ footer a{font-weight:800}
         return /^(sha256|pbkdf2):[0-9a-f]{64}(:[0-9a-f]{10})?$/.test(t) ? t : t.replace(/\D/g,"");
       }).filter(Boolean);
     }
+    if (typeof c.donoPinHash==="string" && /^pbkdf2-sha256\$[0-9]{5,7}\$[0-9a-f]{32}\$[0-9a-f]{64}$/.test(c.donoPinHash)){
+      out.donoPinHash = c.donoPinHash;
+    }
     return out;
   }
   var config = clone(PADRAO);          /* config central (vale para o cliente) */
   var draft = clone(PADRAO);           /* rascunho do painel do dono */
   var configFonte = "valores padrão (site ainda sem config.json)";
+  var configEstado = "desconhecido"; /* ok | sem-config | erro | desconhecido */
+  var pinHashConhecido = null; /* uma vez visto/publicado nesta página, nunca volta a "criar PIN" */
 
   /* ---------- utilidades ---------- */
   function pad(n){ return (n<10?"0":"")+n; }
@@ -1106,27 +1125,40 @@ footer a{font-weight:800}
   /* ---------- carregar config central ---------- */
   function carregarConfig(){
     return fetch(CONFIG_URL + "?t=" + Date.now(), {cache:"no-store"})
-      .then(function(r){ if (!r.ok) throw new Error("http "+r.status); return r.json(); })
-      .then(function(j){
-        config = normalizarConfig(j);
-        configFonte = "configurações publicadas no site";
+      .then(function(r){
+        if (r.status===404) return {estado:"sem-config"};
+        if (!r.ok) throw new Error("http "+r.status);
+        return r.json().then(function(j){ return {estado:"ok", json:j}; });
+      })
+      .then(function(res){
+        if (res.estado==="sem-config"){
+          config = clone(PADRAO);
+          configFonte = "valores padrão (site ainda sem config.json)";
+        } else {
+          config = normalizarConfig(res.json);
+          configFonte = "configurações publicadas no site";
+        }
+        if (config.donoPinHash) pinHashConhecido = config.donoPinHash;
+        else if (pinHashConhecido) config.donoPinHash = pinHashConhecido;
+        configEstado = res.estado;
       })
       .catch(function(){
-        config = clone(PADRAO);
-        configFonte = "valores padrão (site ainda sem config.json)";
+        /* sem resposta confiável: mantém o que já sabia, nunca assume "sem PIN" */
+        configEstado = "erro";
       })
       .then(function(){
         aplicarPausa(); montarDias(); montarHorarios(); atualizarResumo(); atualizarBloqueioTelefone();
-        return config;
+        return configEstado;
       });
   }
 
   /* ============================================================
-     PAINEL DO DONO — PIN local, sessão com expiração,
+     PAINEL DO DONO — PIN central no config.json, sessão com expiração,
      espera progressiva, nada visível sem login
      ============================================================ */
-  var LS_PIN = "domcarssa_pin_hash";
+  var LS_PIN_LEGADO = "domcarssa_pin_hash"; /* PIN antigo só-do-aparelho: não vale mais */
   var LS_KEY = "domcarssa_chave_publicacao";
+  var LS_TENT = "domcarssa_pin_tentativas";
   var LS_META = "domcarssa_bloqueios_meta";
   var LS_DRAFT = "domcarssa_config_rascunho";
   var overlay = document.getElementById("ownerOverlay");
@@ -1138,9 +1170,57 @@ footer a{font-weight:800}
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
   function lsDel(k){ try { localStorage.removeItem(k); } catch(e){} }
+  lsDel(LS_PIN_LEGADO);
+  (function(){
+    try {
+      var t = JSON.parse(lsGet(LS_TENT) || "null");
+      if (t && typeof t.n==="number"){ tentativas = t.n; bloqueadoAte = t.ate || 0; }
+    } catch(e){}
+  })();
+  function salvarTentativas(){ lsSet(LS_TENT, JSON.stringify({n:tentativas, ate:bloqueadoAte})); }
+  function limparTentativas(){ tentativas = 0; bloqueadoAte = 0; lsDel(LS_TENT); }
 
-  function hashPin(pin){
-    return hashLento(pin, "domcarssa-dono-v2");
+  /* PIN central: pbkdf2-sha256$iteracoes$saltHex$hashHex — nunca o PIN puro */
+  var PIN_ITER = 310000;
+  function hexDeBytes(bytes){
+    return Array.prototype.map.call(bytes, function(b){ return ("0"+b.toString(16)).slice(-2); }).join("");
+  }
+  function bytesDeHex(hex){
+    var out = new Uint8Array(hex.length/2);
+    for (var i=0;i<out.length;i++) out[i] = parseInt(hex.substr(i*2,2), 16);
+    return out;
+  }
+  function derivarPin(pin, saltHex, iter){
+    if (window.crypto && crypto.subtle && crypto.subtle.importKey){
+      var enc = new TextEncoder();
+      return crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveBits"])
+        .then(function(chave){
+          return crypto.subtle.deriveBits(
+            {name:"PBKDF2", salt:bytesDeHex(saltHex), iterations:iter, hash:"SHA-256"}, chave, 256);
+        })
+        .then(function(buf){ return hexDeBytes(new Uint8Array(buf)); });
+    }
+    return hashTexto(saltHex+":"+pin);
+  }
+  function gerarHashPin(pin){
+    var salt = new Uint8Array(16);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(salt);
+    else for (var i=0;i<salt.length;i++) salt[i] = Math.floor(Math.random()*256);
+    var saltHex = hexDeBytes(salt);
+    return derivarPin(pin, saltHex, PIN_ITER).then(function(h){
+      return "pbkdf2-sha256$"+PIN_ITER+"$"+saltHex+"$"+h;
+    });
+  }
+  function verificarPin(pin, armazenado){
+    var p = String(armazenado||"").split("$");
+    if (p.length!==4 || p[0]!=="pbkdf2-sha256") return Promise.resolve(false);
+    var iter = parseInt(p[1], 10);
+    if (!(iter>=100000 && iter<=1000000)) return Promise.resolve(false);
+    return derivarPin(pin, p[2], iter).then(function(h){
+      var dif = h.length ^ p[3].length;
+      for (var i=0;i<h.length && i<p[3].length;i++) dif |= h.charCodeAt(i) ^ p[3].charCodeAt(i);
+      return dif===0;
+    });
   }
   function msgOwner(texto, tipo){
     ownerMsg.textContent = texto;
@@ -1150,6 +1230,7 @@ footer a{font-weight:800}
   function limparMsgOwner(){ ownerMsg.className = "owner-msg"; ownerMsg.textContent=""; }
 
   function mostrarTelaOwner(qual){
+    document.getElementById("ownerStatus").hidden = qual!=="status";
     document.getElementById("pinSetup").hidden = qual!=="setup";
     document.getElementById("pinLogin").hidden = qual!=="login";
     document.getElementById("ownerPanel").hidden = qual!=="panel";
@@ -1160,6 +1241,15 @@ footer a{font-weight:800}
       document.getElementById("listaHorariosDia").innerHTML = "";
       var k = document.getElementById("githubKey"); if (k) k.value = "";
     }
+    if (qual!=="setup"){
+      var sk = document.getElementById("pinSetupKey"); if (sk) sk.value = "";
+    }
+  }
+  function mostrarStatusOwner(titulo, texto, comRetry){
+    document.getElementById("ownerStatusTitle").textContent = titulo;
+    document.getElementById("ownerStatusText").textContent = texto;
+    document.getElementById("ownerRetryBtn").hidden = !comRetry;
+    mostrarTelaOwner("status");
   }
   function sessaoValida(){ return Date.now() < sessaoAte; }
   function renovarSessao(){
@@ -1180,31 +1270,43 @@ footer a{font-weight:800}
     overlay.classList.add("on");
     document.body.style.overflow = "hidden";
     limparMsgOwner();
-    if (sessaoValida() && lsGet(LS_PIN)){
-      mostrarTelaOwner("panel"); renovarSessao(); renderPainel();
-    } else if (!lsGet(LS_PIN)){
-      mostrarTelaOwner("setup");
-      setTimeout(function(){ document.getElementById("pinNew").focus(); }, 60);
-    } else {
-      mostrarTelaOwner("login"); atualizarEspera();
-      setTimeout(function(){ document.getElementById("pinInput").focus(); }, 60);
-    }
+    lsDel(LS_PIN_LEGADO);
     overlay.scrollTop = 0;
+    if (sessaoValida() && config.donoPinHash){
+      mostrarTelaOwner("panel"); renovarSessao(); renderPainel();
+      return;
+    }
+    /* sempre confirma no site antes de decidir: PIN cadastrado = só login */
+    mostrarStatusOwner("Abrindo área do dono…", "Confirmando no site se o PIN já está cadastrado.", false);
+    carregarConfig().then(function(estado){
+      if (overlay.hidden) return;
+      if (config.donoPinHash){
+        mostrarTelaOwner("login"); atualizarEspera();
+        setTimeout(function(){ document.getElementById("pinInput").focus(); }, 60);
+      } else if (estado==="ok" || estado==="sem-config"){
+        mostrarTelaOwner("setup");
+        setTimeout(function(){ document.getElementById("pinNew").focus(); }, 60);
+      } else {
+        mostrarStatusOwner("Não consegui confirmar o PIN",
+          "Sem conexão com o site não dá para saber se o PIN já está cadastrado, então nada é criado nem liberado agora. Confira a internet e tente de novo.", true);
+      }
+    });
   }
   function fecharOwner(){
     overlay.classList.remove("on");
     overlay.hidden = true;
     document.body.style.overflow = "";
-    if (!sessaoValida()) mostrarTelaOwner(lsGet(LS_PIN) ? "login" : "setup");
+    if (!sessaoValida()) mostrarTelaOwner("nenhuma");
   }
   function sairOwner(aviso){
     sessaoAte = 0; clearTimeout(sessaoTimer);
-    mostrarTelaOwner(lsGet(LS_PIN) ? "login" : "setup");
+    mostrarTelaOwner(config.donoPinHash ? "login" : "nenhuma");
     document.getElementById("pinInput").value = "";
     if (aviso) msgOwner(aviso, "info"); else limparMsgOwner();
     atualizarEspera();
   }
   document.getElementById("ownerOpen").addEventListener("click", abrirOwner);
+  document.getElementById("ownerRetryBtn").addEventListener("click", abrirOwner);
   document.getElementById("ownerClose").addEventListener("click", fecharOwner);
   document.getElementById("ownerLogout").addEventListener("click", function(){ sairOwner("Você saiu do painel do dono."); });
   overlay.addEventListener("click", function(e){ if (e.target===overlay) fecharOwner(); });
@@ -1214,13 +1316,38 @@ footer a{font-weight:800}
   document.getElementById("pinCreateBtn").addEventListener("click", function(){
     var a = document.getElementById("pinNew").value.trim();
     var b = document.getElementById("pinNew2").value.trim();
+    var chave = document.getElementById("pinSetupKey").value.trim();
     if (!pinValido(a)){ msgOwner("O PIN precisa ter de 4 a 8 números.", "err"); return; }
     if (a!==b){ msgOwner("Os dois PINs não são iguais. Confira e tente de novo.", "err"); return; }
-    hashPin(a).then(function(h){
-      lsSet(LS_PIN, h);
+    if (!chave){ msgOwner("Cole a chave de publicação. Sem chave válida o PIN não é criado e ninguém entra.", "err"); return; }
+    var btn = this;
+    btn.disabled = true; btn.textContent = "Criando PIN e publicando…";
+    gerarHashPin(a).then(function(hash){
+      draft = clone(config);
+      draft.donoPinHash = hash;
+      return publicarComChave(chave, {criandoPin:true, somentePin:true, novoHash:hash});
+    }).then(function(pub){
+      config = clone(pub); configEstado = "ok"; configFonte = "configurações publicadas no site";
+      lsSet(LS_KEY, chave); lsDel(LS_PIN_LEGADO); limparTentativas();
       document.getElementById("pinNew").value=""; document.getElementById("pinNew2").value="";
-      tentativas = 0;
-      entrarPainel("PIN criado. Bem-vindo ao painel do dono, Jefferson.");
+      document.getElementById("pinSetupKey").value="";
+      draft = clone(pub); salvarDraft();
+      entrarPainel("PIN cadastrado e publicado no site. Daqui em diante, em qualquer aparelho, a Área do dono pede só esse PIN. Bem-vindo, Jefferson.", true);
+    }).catch(function(err){
+      draft = clone(config);
+      if (err && err.codigo==="pin-ja-existe"){
+        document.getElementById("pinNew").value=""; document.getElementById("pinNew2").value="";
+        document.getElementById("pinSetupKey").value="";
+        carregarConfig().then(function(){
+          mostrarTelaOwner("login"); atualizarEspera();
+          msgOwner("O PIN já estava cadastrado no site. Entre com seu PIN — não precisa criar outro.", "info");
+        });
+      } else {
+        var detalhe = err && err.message ? err.message : "erro de conexão";
+        msgOwner("Não foi possível cadastrar ("+detalhe+"). Confira a chave e a internet. Sem publicação válida, o PIN não foi criado e você não entrou.", "err");
+      }
+    }).then(function(){
+      btn.disabled = false; btn.textContent = "Criar PIN, publicar e entrar";
     });
   });
 
@@ -1246,22 +1373,25 @@ footer a{font-weight:800}
   }
   function tentarLogin(){
     if (Date.now() < bloqueadoAte){ atualizarEspera(); return; }
+    if (!config.donoPinHash){ abrirOwner(); return; }
     var pin = document.getElementById("pinInput").value.trim();
     if (!pin){ msgOwner("Digite seu PIN.", "err"); return; }
-    hashPin(pin).then(function(h){
-      if (h === lsGet(LS_PIN)){
-        tentativas = 0; bloqueadoAte = 0;
-        document.getElementById("pinInput").value = "";
+    var btn = document.getElementById("pinLoginBtn");
+    btn.disabled = true; btn.textContent = "Conferindo…";
+    verificarPin(pin, config.donoPinHash).then(function(ok){
+      document.getElementById("pinInput").value = "";
+      if (ok){
+        limparTentativas();
         entrarPainel("");
       } else {
         tentativas++;
         var espera = TEMPOS_ESPERA[Math.min(tentativas, TEMPOS_ESPERA.length-1)];
         if (typeof espera !== "number") espera = 300;
         if (espera>0) bloqueadoAte = Date.now() + espera*1000;
-        document.getElementById("pinInput").value = "";
+        salvarTentativas();
         msgOwner(espera>0 ? "PIN incorreto. Aguarde "+espera+" segundos para tentar de novo." : "PIN incorreto. Confira e tente de novo.", "err");
-        atualizarEspera();
       }
+      atualizarEspera();
     });
   }
   document.getElementById("pinLoginBtn").addEventListener("click", tentarLogin);
@@ -1271,11 +1401,37 @@ footer a{font-weight:800}
   document.getElementById("pinChangeBtn").addEventListener("click", function(){
     if (!sessaoValida()){ sairOwner("Sessão encerrada. Digite o PIN para entrar de novo."); return; }
     var novo = document.getElementById("pinChange").value.trim();
+    var novo2 = document.getElementById("pinChange2").value.trim();
     if (!pinValido(novo)){ msgOwner("O novo PIN precisa ter de 4 a 8 números.", "err"); return; }
-    hashPin(novo).then(function(h){
-      lsSet(LS_PIN, h);
+    if (novo!==novo2){ msgOwner("Os dois PINs novos não são iguais. Confira e tente de novo.", "err"); return; }
+    var digitada = document.getElementById("githubKey").value.trim();
+    var chave = digitada || lsGet(LS_KEY);
+    if (!chave){
+      msgOwner("Para trocar o PIN é preciso publicar. Cole a chave no card “Publicar alterações” acima (ou salve a chave neste aparelho) e tente de novo.", "err");
+      return;
+    }
+    var btn = this;
+    btn.disabled = true; btn.textContent = "Trocando PIN e publicando…";
+    gerarHashPin(novo).then(function(hash){
+      return publicarComChave(chave, {trocandoPin:true, somentePin:true, novoHash:hash, hashAnterior:config.donoPinHash});
+    }).then(function(pub){
+      config = clone(pub); configEstado = "ok"; configFonte = "configurações publicadas no site";
+      draft.donoPinHash = pub.donoPinHash; salvarDraft();
+      if (digitada) lsSet(LS_KEY, digitada);
       document.getElementById("pinChange").value = "";
-      msgOwner("PIN trocado com sucesso. Use o novo PIN na próxima entrada.", "ok");
+      document.getElementById("pinChange2").value = "";
+      renderKeyStatus();
+      msgOwner("PIN trocado e publicado no site. Nos outros aparelhos, entre com o novo PIN (pode levar até 1 minuto para valer).", "ok");
+    }).catch(function(err){
+      if (err && err.codigo==="pin-mudou"){
+        carregarConfig();
+        msgOwner("O PIN foi trocado em outro aparelho. Saia do painel e entre com o PIN novo.", "err");
+      } else {
+        var detalhe = err && err.message ? err.message : "erro de conexão";
+        msgOwner("Não foi possível trocar o PIN ("+detalhe+"). Nada mudou: continua valendo o PIN anterior.", "err");
+      }
+    }).then(function(){
+      btn.disabled = false; btn.textContent = "Trocar PIN e publicar";
     });
   });
 
@@ -1291,8 +1447,10 @@ footer a{font-weight:800}
   }
   function salvarMeta(m){ lsSet(LS_META, JSON.stringify(m)); }
 
-  function entrarPainel(aviso){
-    carregarDraft();
+  function entrarPainel(aviso, usarConfigAtual){
+    if (usarConfigAtual) draft = clone(config); else carregarDraft();
+    draft.donoPinHash = config.donoPinHash;
+    salvarDraft();
     mostrarTelaOwner("panel");
     renovarSessao();
     renderPainel();
@@ -1564,9 +1722,11 @@ footer a{font-weight:800}
   });
 
   function configParaPublicar(){
-    /* síncrono: só p/ resumo interno; publicação usa a versão com hashes */
-    draft.mensagemPausa = document.getElementById("mensagemPausa").value.trim() || PADRAO.mensagemPausa;
+    if (!document.getElementById("ownerPanel").hidden){
+      draft.mensagemPausa = document.getElementById("mensagemPausa").value.trim() || PADRAO.mensagemPausa;
+    }
     var limpo = normalizarConfig(draft);
+    if (!limpo.donoPinHash && config.donoPinHash) limpo.donoPinHash = config.donoPinHash;
     limpo.diasFechados.sort();
     limpo.horariosPadrao.sort();
     return limpo;
@@ -1595,6 +1755,67 @@ footer a{font-weight:800}
     bytes.forEach(function(b){ bin += String.fromCharCode(b); });
     return btoa(bin);
   }
+  function decodificarBase64Utf8(b64){
+    var bin = atob(String(b64||"").replace(/\s/g, ""));
+    var bytes = new Uint8Array(bin.length);
+    for (var i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+  /* Publica o config.json central. opcoes: criandoPin/trocandoPin/somentePin/novoHash/hashAnterior.
+     Fora criação/troca, o donoPinHash mais recente do site é sempre preservado. */
+  function publicarComChave(chave, opcoes){
+    opcoes = opcoes || {};
+    var headers = {
+      "Authorization": "Bearer " + chave,
+      "Accept": "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28"
+    };
+    return configPublicavel().then(function(pub){
+      return fetch(API_URL, {headers:headers}).then(function(r){
+        if (r.status===404) return null;
+        if (r.status===401 || r.status===403) throw new Error("chave recusada");
+        if (!r.ok) throw new Error("leitura falhou ("+r.status+")");
+        return r.json();
+      }).then(function(atual){
+        var remoto = null;
+        if (atual && atual.content){
+          try { remoto = normalizarConfig(JSON.parse(decodificarBase64Utf8(atual.content))); }
+          catch(e){ throw new Error("config.json atual do site está ilegível"); }
+        }
+        if (remoto && remoto.donoPinHash){
+          if (opcoes.criandoPin && remoto.donoPinHash!==opcoes.novoHash){
+            var err1 = new Error("pin-ja-existe"); err1.codigo = "pin-ja-existe"; throw err1;
+          }
+          if (opcoes.trocandoPin && opcoes.hashAnterior && remoto.donoPinHash!==opcoes.hashAnterior){
+            var err2 = new Error("pin-mudou"); err2.codigo = "pin-mudou"; throw err2;
+          }
+          if (!opcoes.criandoPin && !opcoes.trocandoPin) pub.donoPinHash = remoto.donoPinHash;
+        }
+        if (opcoes.somentePin){
+          /* criação/troca de PIN não publica alterações pendentes do painel */
+          pub = remoto ? clone(remoto) : pub;
+          pub.donoPinHash = opcoes.novoHash;
+        }
+        var corpo = {
+          message: opcoes.criandoPin ? "config: cadastrar PIN do dono" :
+                   (opcoes.trocandoPin ? "config: trocar PIN do dono" : "config: painel do dono"),
+          content: base64Utf8(JSON.stringify(pub, null, 2) + "\n"),
+          branch: "main"
+        };
+        if (atual && atual.sha) corpo.sha = atual.sha;
+        return fetch(API_URL, {
+          method:"PUT",
+          headers:Object.assign({"Content-Type":"application/json"}, headers),
+          body:JSON.stringify(corpo)
+        }).then(function(r){
+          if (r.status===401 || r.status===403) throw new Error("chave recusada");
+          if (!r.ok) throw new Error("publicação falhou ("+r.status+")");
+          if (pub.donoPinHash) pinHashConhecido = pub.donoPinHash;
+          return pub;
+        });
+      });
+    });
+  }
   document.getElementById("publishBtn").addEventListener("click", function(){
     if (!sessaoValida()){ sairOwner("Sessão encerrada. Digite o PIN para entrar de novo."); return; }
     var digitada = document.getElementById("githubKey").value.trim();
@@ -1606,49 +1827,18 @@ footer a{font-weight:800}
     }
     var btn = this;
     btn.disabled = true; btn.textContent = "Publicando…";
-    var conteudo = "";
-    var headers = {
-      "Authorization": "Bearer " + chave,
-      "Accept": "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28"
-    };
-    configPublicavel().then(function(pub){ conteudo = JSON.stringify(pub, null, 2) + "\n"; return fetch(API_URL, {headers:headers}); })
-      .then(function(r){
-        if (r.status===404) return null;
-        if (r.status===401 || r.status===403) throw new Error("chave recusada");
-        if (!r.ok) throw new Error("leitura falhou ("+r.status+")");
-        return r.json();
-      })
-      .then(function(atual){
-        var corpo = {
-          message: "config: painel do dono",
-          content: base64Utf8(conteudo),
-          branch: "main"
-        };
-        if (atual && atual.sha) corpo.sha = atual.sha;
-        return fetch(API_URL, {
-          method:"PUT",
-          headers:Object.assign({"Content-Type":"application/json"}, headers),
-          body:JSON.stringify(corpo)
-        });
-      })
-      .then(function(r){
-        if (r.status===401 || r.status===403) throw new Error("chave recusada");
-        if (!r.ok) throw new Error("publicação falhou ("+r.status+")");
-        return r.json();
-      })
-      .then(function(){
-        salvarDraft(); renderKeyStatus(); renderPainel();
-        msgOwner("Publicado com sucesso! Em até 1 minuto todos os celulares passam a ver as novas configurações.", "ok");
-        carregarConfig();
-      })
-      .catch(function(err){
-        var detalhe = err && err.message ? err.message : "erro de conexão";
-        msgOwner("Não foi possível publicar ("+detalhe+"). Confira a chave e a internet, ou baixe o config.json e suba manualmente. Suas alterações continuam salvas neste aparelho.", "err");
-      })
-      .then(function(){
-        btn.disabled = false; btn.textContent = "Publicar alterações no site";
-      });
+    publicarComChave(chave, {}).then(function(pub){
+      config = clone(pub); configEstado = "ok"; configFonte = "configurações publicadas no site";
+      draft.donoPinHash = pub.donoPinHash;
+      salvarDraft(); renderKeyStatus(); renderPainel();
+      msgOwner("Publicado com sucesso! Em até 1 minuto todos os celulares passam a ver as novas configurações.", "ok");
+      carregarConfig();
+    }).catch(function(err){
+      var detalhe = err && err.message ? err.message : "erro de conexão";
+      msgOwner("Não foi possível publicar ("+detalhe+"). Confira a chave e a internet, ou baixe o config.json e suba manualmente. Suas alterações continuam salvas neste aparelho.", "err");
+    }).then(function(){
+      btn.disabled = false; btn.textContent = "Publicar alterações no site";
+    });
   });
 
   document.getElementById("copyConfigBtn").addEventListener("click", function(){
